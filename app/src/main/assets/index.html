@@ -2,305 +2,448 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Maa Medicine Reminder</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Maa Medicine</title>
   <style>
-    :root {
-      --bg: #0b0f19;
-      --card: rgba(255, 255, 255, 0.07);
-      --border: rgba(255, 255, 255, 0.14);
-      --accent: #38bdf8;
-      --green: #22c55e;
-      --red: #ef4444;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-    }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, sans-serif; }
     body {
-      margin: 0;
-      background: radial-gradient(circle at top right, #172554, var(--bg) 60%);
-      color: var(--text);
+      background: #0d1321;
+      color: #f8fafc;
+      padding: 18px;
       min-height: 100vh;
-      padding: 16px 16px 90px;
     }
-    h1 { font-size: 1.5rem; margin: 4px 0 14px; display: flex; align-items: center; gap: 8px; }
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .top-bar h1 {
+      font-size: 24px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .stop-alarm-btn {
+      background: #dc2626;
+      color: #fff;
+      border: none;
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(220, 38, 38, 0.35);
+    }
     .tabs {
-      display: flex; gap: 8px; margin-bottom: 16px;
-      background: var(--card); padding: 6px; border-radius: 14px; border: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: #172033;
+      padding: 5px;
+      border-radius: 14px;
+      border: 1px solid #263248;
+      margin-bottom: 18px;
+      gap: 4px;
     }
     .tab-btn {
-      flex: 1; padding: 10px; border: none; border-radius: 10px;
-      background: transparent; color: var(--muted); font-weight: 600; font-size: 0.95rem;
+      background: transparent;
+      color: #cbd5e1;
+      border: none;
+      padding: 11px 8px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.2s;
     }
-    .tab-btn.active { background: var(--accent); color: #04101f; }
-
-    .card {
-      background: var(--card); backdrop-filter: blur(12px);
-      border: 1px solid var(--border); border-radius: 18px;
-      padding: 14px; margin-bottom: 12px;
+    .tab-btn.active {
+      background: #5bc0f8;
+      color: #09111e;
+      font-weight: 700;
     }
-    .med-row { display: flex; gap: 12px; align-items: center; }
-    .med-thumb {
-      width: 68px; height: 68px; border-radius: 12px; object-fit: cover;
-      background: #1e293b; border: 1px solid var(--border); flex-shrink: 0;
-    }
-    .med-info { flex: 1; }
-    .med-time { font-size: 1.35rem; font-weight: 800; color: var(--accent); }
-    .med-name { font-size: 1.05rem; font-weight: 700; margin: 2px 0; }
-    .med-sub { font-size: 0.82rem; color: var(--muted); }
-    .del-btn {
-      background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239,68,68,0.4);
-      padding: 8px 10px; border-radius: 10px; font-weight: 600;
-    }
-
-    label { display: block; font-size: 0.85rem; color: var(--muted); margin: 10px 0 4px; }
-    input, select, textarea {
-      width: 100%; padding: 12px; border-radius: 12px;
-      border: 1px solid var(--border); background: rgba(15, 23, 42, 0.85);
-      color: var(--text); font-size: 1rem;
-    }
-    .btn {
-      width: 100%; padding: 14px; border: none; border-radius: 14px;
-      font-size: 1rem; font-weight: 700; margin-top: 12px; cursor: pointer;
-    }
-    .btn-primary { background: var(--accent); color: #04101f; }
-    .btn-secondary { background: rgba(255,255,255,0.12); color: var(--text); }
-
-    /* FULL SCREEN ALERT OVERLAY */
-    #alertScreen {
-      display: none; position: fixed; inset: 0; z-index: 9999;
-      background: linear-gradient(180deg, #450a0a 0%, #090d16 100%);
-      padding: 24px 20px; flex-direction: column; justify-content: space-between; text-align: center;
-    }
-    #alertScreen.show { display: flex; }
-    .alert-badge {
-      background: var(--red); color: #fff; padding: 8px 16px; border-radius: 999px;
-      font-weight: 800; letter-spacing: 1px; display: inline-block; margin: 0 auto;
-      animation: pulse 1s infinite;
-    }
-    @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
-    #alertImg {
-      width: 220px; height: 220px; object-fit: cover; border-radius: 24px;
-      border: 3px solid #fff; margin: 12px auto; background: #1e293b;
-    }
-    #alertMedName { font-size: 2rem; font-weight: 800; margin: 4px 0; }
-    #alertVoiceText { font-size: 1.15rem; color: #fecaca; margin-bottom: 12px; }
-    .taken-btn {
-      width: 100%; padding: 22px; border: none; border-radius: 20px;
-      background: var(--green); color: #052e16; font-size: 1.45rem; font-weight: 900;
-      box-shadow: 0 10px 30px rgba(34, 197, 94, 0.45);
+    .panel {
+      background: #172033;
+      border: 1px solid #263248;
+      border-radius: 18px;
+      padding: 18px;
     }
     .hidden { display: none; }
+
+    label {
+      display: block;
+      font-size: 14px;
+      color: #94a3b8;
+      margin-bottom: 8px;
+      margin-top: 14px;
+    }
+    label:first-child { margin-top: 0; }
+
+    input[type="text"],
+    input[type="number"],
+    input[type="time"],
+    textarea {
+      width: 100%;
+      background: #0d1321;
+      border: 1px solid #2b3852;
+      color: #f8fafc;
+      padding: 14px;
+      border-radius: 12px;
+      font-size: 16px;
+      outline: none;
+    }
+    textarea {
+      resize: vertical;
+      min-height: 78px;
+      line-height: 1.4;
+    }
+    .file-box {
+      background: #0d1321;
+      border: 1px solid #2b3852;
+      padding: 10px 12px;
+      border-radius: 12px;
+    }
+    input[type="file"] {
+      width: 100%;
+      color: #cbd5e1;
+      font-size: 14px;
+    }
+    .preview-img {
+      width: 100%;
+      max-height: 150px;
+      object-fit: cover;
+      border-radius: 10px;
+      margin-top: 10px;
+      display: none;
+    }
+    .test-btn {
+      width: 100%;
+      margin-top: 18px;
+      padding: 15px;
+      background: #333b4d;
+      color: #ffffff;
+      border: none;
+      border-radius: 14px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .test-btn:active { opacity: 0.85; }
+
+    .save-btn {
+      width: 100%;
+      margin-top: 12px;
+      padding: 16px;
+      background: #5bc0f8;
+      color: #09111e;
+      border: none;
+      border-radius: 14px;
+      font-size: 17px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .save-btn:active { transform: scale(0.99); }
+
+    .med-card {
+      background: #0d1321;
+      border: 1px solid #263248;
+      border-left: 5px solid #5bc0f8;
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .med-card:last-child { margin-bottom: 0; }
+    .med-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .med-title { font-size: 18px; font-weight: 700; color: #fff; }
+    .med-time {
+      background: #1e3a8a;
+      color: #93c5fd;
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .med-msg { font-size: 14px; color: #cbd5e1; margin-top: 6px; }
+    .med-stock {
+      font-size: 13px;
+      margin-top: 6px;
+      color: #34d399;
+      font-weight: 600;
+    }
+    .med-stock.low { color: #f87171; }
+    .med-photo {
+      width: 100%;
+      max-height: 130px;
+      object-fit: cover;
+      border-radius: 10px;
+      margin-top: 10px;
+    }
+    .med-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .btn-taken {
+      flex: 1;
+      background: #10b981;
+      color: #052e16;
+      border: none;
+      padding: 10px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .btn-del {
+      background: #293245;
+      color: #f87171;
+      border: none;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .empty-text {
+      text-align: center;
+      color: #94a3b8;
+      padding: 24px 10px;
+      font-size: 15px;
+    }
   </style>
 </head>
 <body>
 
-  <h1>💊 Maa Medicine</h1>
+  <div class="top-bar">
+    <h1>💊 Maa Medicine</h1>
+    <button class="stop-alarm-btn" onclick="stopAlarm()">🔕 Stop Alarm</button>
+  </div>
 
   <div class="tabs">
-    <button class="tab-btn active" onclick="switchTab('list', this)">Dawai List</button>
-    <button class="tab-btn" onclick="switchTab('add', this)">+ Add New</button>
-    <button class="tab-btn" onclick="switchTab('history', this)">History</button>
+    <button class="tab-btn" id="tabList" onclick="switchTab('list')">Dawai List</button>
+    <button class="tab-btn active" id="tabAdd" onclick="switchTab('add')">+ Add New</button>
+    <button class="tab-btn" id="tabHistory" onclick="switchTab('history')">History</button>
   </div>
 
-  <!-- TAB 1: MEDICINE LIST -->
-  <div id="tab-list"></div>
-
-  <!-- TAB 2: ADD NEW MEDICINE -->
-  <div id="tab-add" class="hidden">
-    <div class="card">
-      <label>Dawai ka Naam (Medicine Name)</label>
-      <input id="medName" placeholder="e.g. Pan-D / Telma 40" />
-
-      <label>Alarm Time</label>
-      <input id="medTime" type="time" value="08:30" />
-
-      <label>Benglish Voice Message (Jo phone bolega)</label>
-      <textarea id="voiceText" rows="2">Ma, sokaler dawai khawar somoy hoye geche. Ei tablet ta kheye nin.</textarea>
-
-      <label>Total Tablets in Strip (Stock Alert ke liye)</label>
-      <input id="medStock" type="number" value="10" />
-
-      <label>Dawai ke Patte ki Photo (Camera / Gallery)</label>
-      <input id="medPhoto" type="file" accept="image/*" capture="environment" onchange="handleImage(event)" />
-      <img id="previewImg" style="display:none; width:100px; height:100px; object-fit:cover; border-radius:12px; margin-top:8px;" />
-
-      <button class="btn btn-secondary" onclick="testVoiceNow()">🔊 Test Benglish Voice</button>
-      <button class="btn btn-primary" onclick="saveMedicine()">✅ Save & Set Alarm</button>
-    </div>
+  <!-- TAB 1: DAWAI LIST -->
+  <div id="panelList" class="panel hidden">
+    <div id="dawaiListContainer"></div>
   </div>
 
-  <!-- TAB 3: HISTORY LOG -->
-  <div id="tab-history" class="hidden"></div>
+  <!-- TAB 2: ADD NEW -->
+  <div id="panelAdd" class="panel">
+    <label>Dawai ka Naam (Medicine Name)</label>
+    <input type="text" id="medName" placeholder="Jemon: Pan D / BP Tablet" />
 
-  <!-- FULL SCREEN RINGING ALERT -->
-  <div id="alertScreen">
-    <div>
-      <div class="alert-badge">⏰ DAWAI KHAWAR SOMOY</div>
-      <div id="alertTime" style="font-size:1.2rem; color:#fca5a5; margin-top:8px;"></div>
+    <label>Alarm Time</label>
+    <input type="time" id="medTime" value="18:41" />
+
+    <label>Benglish Voice Message (Jo phone bolega)</label>
+    <textarea id="voiceMsg">Ma, sokaler dawai khawar somoy hoye geche. Ei tablet ta kheye nin.</textarea>
+
+    <label>Total Tablets in Strip (Stock Alert ke liye)</label>
+    <input type="number" id="medStock" value="10" min="1" />
+
+    <label>Dawai ke Patte ki Photo (Camera / Gallery)</label>
+    <div class="file-box">
+      <input type="file" id="medPhoto" accept="image/*" onchange="handlePhoto(event)" />
+      <img id="photoPreview" class="preview-img" alt="Medicine Preview" />
     </div>
 
-    <div>
-      <img id="alertImg" src="" alt="Medicine Photo" />
-      <div id="alertMedName">Medicine</div>
-      <div id="alertVoiceText">Ma, dawai kheye nin</div>
-    </div>
+    <button class="test-btn" onclick="testBenglishVoice()">🔊 Test Benglish Voice</button>
+    <button class="save-btn" onclick="saveAndSetAlarm()">✅ Save & Set Alarm</button>
+  </div>
 
-    <button class="taken-btn" onclick="confirmTaken()">✅ DAWAI LE LI (TAKEN)</button>
+  <!-- TAB 3: HISTORY -->
+  <div id="panelHistory" class="panel hidden">
+    <div id="historyContainer"></div>
   </div>
 
   <script>
-    let meds = JSON.parse(localStorage.getItem('maa_meds') || '[]');
-    let logs = JSON.parse(localStorage.getItem('maa_logs') || '[]');
+    let medicines = JSON.parse(localStorage.getItem('maa_med_list') || '[]');
+    let historyLogs = JSON.parse(localStorage.getItem('maa_med_history') || '[]');
     let currentPhotoBase64 = '';
-    let activeAlertMedId = null;
 
-    function switchTab(tab, btn) {
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      ['list', 'add', 'history'].forEach(t => {
-        document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
-      });
-      if (tab === 'list') renderList();
+    function switchTab(tab) {
+      document.getElementById('tabList').classList.toggle('active', tab === 'list');
+      document.getElementById('tabAdd').classList.toggle('active', tab === 'add');
+      document.getElementById('tabHistory').classList.toggle('active', tab === 'history');
+
+      document.getElementById('panelList').classList.toggle('hidden', tab !== 'list');
+      document.getElementById('panelAdd').classList.toggle('hidden', tab !== 'add');
+      document.getElementById('panelHistory').classList.toggle('hidden', tab !== 'history');
+
+      if (tab === 'list') renderDawaiList();
       if (tab === 'history') renderHistory();
     }
 
-    // Compress image so LocalStorage never overflows
-    function handleImage(e) {
-      const file = e.target.files[0];
+    function handlePhoto(event) {
+      const file = event.target.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = function(ev) {
+      reader.onload = function(e) {
         const img = new Image();
         img.onload = function() {
           const canvas = document.createElement('canvas');
-          const max = 360;
-          const scale = Math.min(max / img.width, max / img.height, 1);
+          const maxW = 500;
+          const scale = Math.min(1, maxW / img.width);
           canvas.width = img.width * scale;
           canvas.height = img.height * scale;
-          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-          currentPhotoBase64 = canvas.toDataURL('image/jpeg', 0.72);
-          const prev = document.getElementById('previewImg');
-          prev.src = currentPhotoBase64;
-          prev.style.display = 'block';
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          currentPhotoBase64 = canvas.toDataURL('image/jpeg', 0.7);
+          const preview = document.getElementById('photoPreview');
+          preview.src = currentPhotoBase64;
+          preview.style.display = 'block';
         };
-        img.src = ev.target.result;
+        img.src = e.target.result;
       };
       reader.readAsDataURL(file);
     }
 
-    function testVoiceNow() {
-      const txt = document.getElementById('voiceText').value.trim();
-      if (window.AndroidBridge) {
-        AndroidBridge.testVoice(txt);
-        setTimeout(() => AndroidBridge.stopRingingAlarm(), 5000);
-      } else {
-        alert("Browser preview: " + txt);
+    function testBenglishVoice() {
+      const msg = document.getElementById('voiceMsg').value.trim() ||
+        'Ma, dawai khawar somoy hoye geche. Ei tablet ta kheye nin.';
+      if (window.AndroidBridge && typeof window.AndroidBridge.testVoice === 'function') {
+        window.AndroidBridge.testVoice(msg);
+      } else if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(msg);
+        u.lang = 'bn-IN';
+        u.rate = 0.9;
+        window.speechSynthesis.speak(u);
       }
     }
 
-    function saveMedicine() {
+    function saveAndSetAlarm() {
       const name = document.getElementById('medName').value.trim();
       const time = document.getElementById('medTime').value;
-      const voice = document.getElementById('voiceText').value.trim();
-      const stock = parseInt(document.getElementById('medStock').value || '10', 10);
+      const msg = document.getElementById('voiceMsg').value.trim();
+      const stock = parseInt(document.getElementById('medStock').value, 10) || 10;
 
       if (!name || !time) {
-        alert("Dawai ka naam aur time zaroor dalein!");
+        alert('Doya kore Dawai ka Naam aur Alarm Time bharein!');
         return;
       }
 
-      const id = 'med_' + Date.now();
-      const med = { id, name, time, voice, stock, photo: currentPhotoBase64 };
-      meds.push(med);
-      localStorage.setItem('maa_meds', JSON.stringify(meds));
+      const id = Math.floor(Date.now() % 1000000);
+      const [hStr, mStr] = time.split(':');
+      const hour = parseInt(hStr, 10);
+      const minute = parseInt(mStr, 10);
 
-      const [hh, mm] = time.split(':').map(Number);
-      if (window.AndroidBridge) {
-        AndroidBridge.scheduleMedicineAlarm(id, hh, mm, voice);
+      const item = { id, name, time, msg, stock, photo: currentPhotoBase64 };
+      medicines.push(item);
+      localStorage.setItem('maa_med_list', JSON.stringify(medicines));
+
+      if (window.AndroidBridge && typeof window.AndroidBridge.scheduleAlarm === 'function') {
+        window.AndroidBridge.scheduleAlarm(id, hour, minute, name, msg);
       }
 
-      currentPhotoBase64 = '';
       document.getElementById('medName').value = '';
-      document.getElementById('previewImg').style.display = 'none';
-      switchTab('list', document.querySelectorAll('.tab-btn')[0]);
+      document.getElementById('medPhoto').value = '';
+      document.getElementById('photoPreview').style.display = 'none';
+      currentPhotoBase64 = '';
+
+      alert(`✅ ${name} ka alarm ${formatTime12(time)} ke liye set ho gaya!`);
+      switchTab('list');
+    }
+
+    function markTaken(id) {
+      stopAlarm();
+      const med = medicines.find(m => m.id === id);
+      if (!med) return;
+
+      if (med.stock > 0) med.stock -= 1;
+      localStorage.setItem('maa_med_list', JSON.stringify(medicines));
+
+      const now = new Date();
+      historyLogs.unshift({
+        name: med.name,
+        time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        date: now.toLocaleDateString()
+      });
+      localStorage.setItem('maa_med_history', JSON.stringify(historyLogs));
+
+      // Agle din ke liye alarm dubara schedule karein
+      const [hStr, mStr] = med.time.split(':');
+      if (window.AndroidBridge && typeof window.AndroidBridge.scheduleAlarm === 'function') {
+        window.AndroidBridge.scheduleAlarm(med.id, parseInt(hStr, 10), parseInt(mStr, 10), med.name, med.msg);
+      }
+
+      renderDawaiList();
+      if (med.stock <= 2) {
+        alert(`⚠️ Stock Alert: ${med.name} ke sirf ${med.stock} tablet bache hain!`);
+      }
     }
 
     function deleteMed(id) {
-      meds = meds.filter(m => m.id !== id);
-      localStorage.setItem('maa_meds', JSON.stringify(meds));
-      if (window.AndroidBridge) {
-        AndroidBridge.cancelMedicineAlarm(id);
+      medicines = medicines.filter(m => m.id !== id);
+      localStorage.setItem('maa_med_list', JSON.stringify(medicines));
+      if (window.AndroidBridge && typeof window.AndroidBridge.cancelAlarm === 'function') {
+        window.AndroidBridge.cancelAlarm(id);
       }
-      renderList();
+      renderDawaiList();
     }
 
-    function renderList() {
-      const box = document.getElementById('tab-list');
-      if (meds.length === 0) {
-        box.innerHTML = '<div class="card" style="text-align:center;color:#94a3b8;">Abhi koi dawai add nahi hai.<br>"+ Add New" par click karein.</div>';
+    function stopAlarm() {
+      if (window.AndroidBridge && typeof window.AndroidBridge.stopActiveAlarm === 'function') {
+        window.AndroidBridge.stopActiveAlarm();
+      }
+    }
+
+    function formatTime12(time24) {
+      const [hStr, mStr] = time24.split(':');
+      let h = parseInt(hStr, 10);
+      const ampm = h >= 12 ? 'PM' : 'AM';
+      h = h % 12 || 12;
+      return `${h}:${mStr} ${ampm}`;
+    }
+
+    function renderDawaiList() {
+      const box = document.getElementById('dawaiListContainer');
+      if (medicines.length === 0) {
+        box.innerHTML = '<div class="empty-text">Abhi koi dawai set nahi hai. "+ Add New" se add karein.</div>';
         return;
       }
-      box.innerHTML = meds.map(m => `
-        <div class="card med-row">
-          <img class="med-thumb" src="${m.photo || 'data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2280%22 height=%2280%22><rect width=%2280%22 height=%2280%22 fill=%22%231e293b%22/><text x=%2222%22 y=%2248%22 font-size=%2230%22>💊</text></svg>'}" />
-          <div class="med-info">
-            <div class="med-time">${m.time}</div>
-            <div class="med-name">${m.name}</div>
-            <div class="med-sub">Bachi hui goliyan: <b style="color:${m.stock <= 3 ? '#f87171' : '#38bdf8'}">${m.stock}</b></div>
+      box.innerHTML = medicines.map(m => `
+        <div class="med-card">
+          <div class="med-top">
+            <div class="med-title">💊 ${m.name}</div>
+            <div class="med-time">⏰ ${formatTime12(m.time)}</div>
           </div>
-          <button class="del-btn" onclick="deleteMed('${m.id}')">Delete</button>
+          <div class="med-msg">"${m.msg}"</div>
+          <div class="med-stock ${m.stock <= 2 ? 'low' : ''}">
+            📦 Bache hue tablets: ${m.stock} ${m.stock <= 2 ? '(Khatam hone wali hai!)' : ''}
+          </div>
+          ${m.photo ? `<img src="${m.photo}" class="med-photo" alt="${m.name}" />` : ''}
+          <div class="med-actions">
+            <button class="btn-taken" onclick="markTaken(${m.id})">✅ Dawai Kha Li (Taken)</button>
+            <button class="btn-del" onclick="deleteMed(${m.id})">Delete</button>
+          </div>
         </div>
       `).join('');
     }
 
     function renderHistory() {
-      const box = document.getElementById('tab-history');
-      if (logs.length === 0) {
-        box.innerHTML = '<div class="card" style="text-align:center;color:#94a3b8;">Abhi tak koi dose record nahi hui hai.</div>';
+      const box = document.getElementById('historyContainer');
+      if (historyLogs.length === 0) {
+        box.innerHTML = '<div class="empty-text">Abhi tak koi history record nahi hai.</div>';
         return;
       }
-      box.innerHTML = logs.slice().reverse().map(l => `
-        <div class="card">
-          <div style="font-weight:700; color:#22c55e;">✅ ${l.name}</div>
-          <div style="font-size:0.85rem; color:#94a3b8; margin-top:4px;">Liya gaya: ${l.takenAt}</div>
+      box.innerHTML = historyLogs.map(h => `
+        <div class="med-card">
+          <div class="med-top">
+            <div class="med-title">✅ ${h.name}</div>
+            <div class="med-time">${h.time}</div>
+          </div>
+          <div class="med-msg">Date: ${h.date}</div>
         </div>
       `).join('');
     }
-
-    // Called by MainActivity when alarm triggers
-    window.triggerAlertScreen = function(medId) {
-      activeAlertMedId = medId;
-      const med = meds.find(m => m.id === medId);
-      document.getElementById('alertMedName').innerText = med ? med.name : 'Medicine Time';
-      document.getElementById('alertVoiceText').innerText = med ? med.voice : 'Ma, dawai kheye nin';
-      document.getElementById('alertTime').innerText = med ? 'Scheduled: ' + med.time : '';
-      document.getElementById('alertImg').src = (med && med.photo) ? med.photo : '';
-      document.getElementById('alertImg').style.display = (med && med.photo) ? 'block' : 'none';
-      document.getElementById('alertScreen').classList.add('show');
-    };
-
-    function confirmTaken() {
-      if (window.AndroidBridge) {
-        AndroidBridge.stopRingingAlarm();
-      }
-      const med = meds.find(m => m.id === activeAlertMedId);
-      if (med) {
-        if (med.stock > 0) med.stock -= 1;
-        // Reschedule for next day automatically
-        const [hh, mm] = med.time.split(':').map(Number);
-        if (window.AndroidBridge) {
-          AndroidBridge.scheduleMedicineAlarm(med.id, hh, mm, med.voice);
-        }
-        logs.push({ name: med.name, takenAt: new Date().toLocaleString() });
-        localStorage.setItem('maa_meds', JSON.stringify(meds));
-        localStorage.setItem('maa_logs', JSON.stringify(logs));
-      }
-      document.getElementById('alertScreen').classList.remove('show');
-      renderList();
-    }
-
-    renderList();
   </script>
 </body>
 </html>
