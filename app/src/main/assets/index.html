@@ -289,13 +289,13 @@
         const img = new Image();
         img.onload = function() {
           const canvas = document.createElement('canvas');
-          const maxW = 500;
+          const maxW = 600;
           const scale = Math.min(1, maxW / img.width);
           canvas.width = img.width * scale;
           canvas.height = img.height * scale;
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          currentPhotoBase64 = canvas.toDataURL('image/jpeg', 0.7);
+          currentPhotoBase64 = canvas.toDataURL('image/jpeg', 0.75);
           const preview = document.getElementById('photoPreview');
           preview.src = currentPhotoBase64;
           preview.style.display = 'block';
@@ -335,11 +335,18 @@
       const hour = parseInt(hStr, 10);
       const minute = parseInt(mStr, 10);
 
-      const item = { id, name, time, msg, stock, photo: currentPhotoBase64 };
+      let photoPath = '';
+      if (currentPhotoBase64 && window.AndroidBridge && typeof window.AndroidBridge.saveMedPhoto === 'function') {
+        photoPath = window.AndroidBridge.saveMedPhoto(id, currentPhotoBase64);
+      }
+
+      const item = { id, name, time, msg, stock, photo: currentPhotoBase64, photoPath };
       medicines.push(item);
       localStorage.setItem('maa_med_list', JSON.stringify(medicines));
 
-      if (window.AndroidBridge && typeof window.AndroidBridge.scheduleAlarm === 'function') {
+      if (window.AndroidBridge && typeof window.AndroidBridge.scheduleAlarmWithPhoto === 'function') {
+        window.AndroidBridge.scheduleAlarmWithPhoto(id, hour, minute, name, msg, photoPath);
+      } else if (window.AndroidBridge && typeof window.AndroidBridge.scheduleAlarm === 'function') {
         window.AndroidBridge.scheduleAlarm(id, hour, minute, name, msg);
       }
 
@@ -368,10 +375,14 @@
       });
       localStorage.setItem('maa_med_history', JSON.stringify(historyLogs));
 
-      // Agle din ke liye alarm dubara schedule karein
+      // Agle din ke liye alarm dubara schedule karein (photo wallpaper ke saath)
       const [hStr, mStr] = med.time.split(':');
-      if (window.AndroidBridge && typeof window.AndroidBridge.scheduleAlarm === 'function') {
-        window.AndroidBridge.scheduleAlarm(med.id, parseInt(hStr, 10), parseInt(mStr, 10), med.name, med.msg);
+      const hour = parseInt(hStr, 10);
+      const minute = parseInt(mStr, 10);
+      if (window.AndroidBridge && typeof window.AndroidBridge.scheduleAlarmWithPhoto === 'function') {
+        window.AndroidBridge.scheduleAlarmWithPhoto(med.id, hour, minute, med.name, med.msg, med.photoPath || '');
+      } else if (window.AndroidBridge && typeof window.AndroidBridge.scheduleAlarm === 'function') {
+        window.AndroidBridge.scheduleAlarm(med.id, hour, minute, med.name, med.msg);
       }
 
       renderDawaiList();

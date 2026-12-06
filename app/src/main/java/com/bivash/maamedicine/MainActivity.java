@@ -4,9 +4,11 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlarmManager;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.media.AudioManager;
 import android.net.Uri;
@@ -16,6 +18,7 @@ import android.os.Environment;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.speech.tts.TextToSpeech;
+import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -42,7 +45,6 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private Uri cameraImageUri;
     private static final int FILE_CHOOSER_REQ = 202;
 
-    // GitHub se direct OTA UI sync URL (tumhari repo ke mutabik)
     private static final String OTA_HTML_URL =
         "https://raw.githubusercontent.com/bivashmishra69-ship-it/MaMedicineReminder/main/app/src/main/assets/index.html";
 
@@ -66,14 +68,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                // Agar HTML window.speechSynthesis use kare toh usse bhi Android TTS par redirect kar do
-                String polyfill =
-                    "window.speechSynthesis = window.speechSynthesis || {};" +
-                    "window.speechSynthesis.cancel = function(){};" +
-                    "window.speechSynthesis.speak = function(u){" +
-                    "  if(window.AndroidBridge && u && u.text) window.AndroidBridge.testVoice(u.text);" +
-                    "};";
-                view.evaluateJavascript(polyfill, null);
+                checkPendingTakenMed();
             }
         });
 
@@ -118,6 +113,21 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         loadAppWithOtaSync();
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        checkPendingTakenMed();
+    }
+
+    private void checkPendingTakenMed() {
+        SharedPreferences prefs = getSharedPreferences("maa_prefs", MODE_PRIVATE);
+        int takenId = prefs.getInt("last_taken_med_id", 0);
+        if (takenId != 0 && webView != null) {
+            prefs.edit().remove("last_taken_med_id").apply();
+            webView.evaluateJavascript("if(typeof markTaken === 'function') markTaken(" + takenId + ");", null);
+        }
+    }
+
     private void loadAppWithOtaSync() {
         File cachedHtml = new File(getFilesDir(), "ota_index.html");
         if (cachedHtml.exists()) {
@@ -126,7 +136,6 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             webView.loadUrl("file:///android_asset/index.html");
         }
 
-        // Background mein GitHub se latest index.html check karke auto-update karo
         new Thread(() -> {
             try {
                 URL url = new URL(OTA_HTML_URL + "?t=" + System.currentTimeMillis());
@@ -198,6 +207,15 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             requestPermissions(perms.toArray(new String[0]), 101);
         }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null && !nm.canUseFullScreenIntent()) {
+                Intent intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
+                intent.setData(Uri.parse("package:" + getPackageName()));
+                startActivity(intent);
+            }
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
             if (am != null && !am.canScheduleExactAlarms()) {
@@ -252,17 +270,29 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         }
 
         @JavascriptInterface
-        public void speak(String text) {
-            runOnUiThread(() -> speakNow(text));
+        public String saveMedPhoto(int id, String base64Data) {
+            if (base64Data == null || !base64Data.contains(",")) return "";
+            try {
+                String pureBase64 = base64Data.substring(base64Data.indexOf(",") + 1);
+                byte[] bytes = Base64.decode(pureBase64, Base64.DEFAULT);
+                File photoFile = new File(context.getFilesDir(), "med_" + id + ".jpg");
+                try (FileOutputStream fos = new FileOutputStream(photoFile)) {
+                    fos.write(bytes);
+                }
+                return photoFile.getAbsolutePath();
+            } catch (Exception e) {
+                return "";
+            }
         }
 
         @JavascriptInterface
-        public void scheduleAlarm(int id, int hour, int minute, String medName, String doseInfo) {
+        public void scheduleAlarmWithPhoto(int id, int hour, int minute, String medName, String doseInfo, String photoPath) {
             AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
             Intent intent = new Intent(context, AlarmReceiver.class);
             intent.putExtra("id", id);
             intent.putExtra("medName", medName);
             intent.putExtra("doseInfo", doseInfo);
+            intent.putExtra("photoPath", photoPath);
 
             PendingIntent pendingIntent = PendingIntent.getBroadcast(
                 context, id, intent,
@@ -287,6 +317,13 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         }
 
         @JavascriptInterface
+        public void scheduleAlarm(int id, int hour, int minute, String medName, String doseInfo) {
+            File photoFile = new File(context.getFilesDir(), "med_" + id + ".jpg");
+            String path = photoFile.exists() ? photoFile.getAbsolutePath() : "";
+            scheduleAlarmWithPhoto(id, hour, minute, medName, doseInfo, path);
+        }
+
+        @JavascriptInterface
         public void cancelAlarm(int id) {
             AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
             Intent intent = new Intent(context, AlarmReceiver.class);
@@ -302,7 +339,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         @JavascriptInterface
         public void stopActiveAlarm() {
             Intent stopIntent = new Intent(context, AlarmService.class);
-            context.stopService(stopIntent);
+            stopIntent.setAction("STOP_ALARM");
+            context.startService(stopIntent);
         }
     }
 }
