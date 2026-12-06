@@ -38,7 +38,7 @@
     }
     .tabs {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(4, 1fr);
       background: #172033;
       padding: 5px;
       border-radius: 14px;
@@ -50,9 +50,9 @@
       background: transparent;
       color: #cbd5e1;
       border: none;
-      padding: 11px 8px;
+      padding: 10px 4px;
       border-radius: 10px;
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 600;
       cursor: pointer;
       transition: 0.2s;
@@ -214,6 +214,36 @@
       padding: 24px 10px;
       font-size: 15px;
     }
+    .backup-info {
+      font-size: 14px;
+      color: #cbd5e1;
+      line-height: 1.5;
+      margin-bottom: 14px;
+    }
+    .btn-backup {
+      width: 100%;
+      padding: 14px;
+      background: #10b981;
+      color: #052e16;
+      border: none;
+      border-radius: 12px;
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      cursor: pointer;
+    }
+    .btn-restore {
+      width: 100%;
+      padding: 14px;
+      background: #f59e0b;
+      color: #1e1b18;
+      border: none;
+      border-radius: 12px;
+      font-size: 15px;
+      font-weight: 700;
+      margin-top: 10px;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -227,6 +257,7 @@
     <button class="tab-btn" id="tabList" onclick="switchTab('list')">Dawai List</button>
     <button class="tab-btn active" id="tabAdd" onclick="switchTab('add')">+ Add New</button>
     <button class="tab-btn" id="tabHistory" onclick="switchTab('history')">History</button>
+    <button class="tab-btn" id="tabBackup" onclick="switchTab('backup')">Backup</button>
   </div>
 
   <!-- TAB 1: DAWAI LIST -->
@@ -263,19 +294,55 @@
     <div id="historyContainer"></div>
   </div>
 
+  <!-- TAB 4: BACKUP & RESTORE -->
+  <div id="panelBackup" class="panel hidden">
+    <p class="backup-info">
+      App delete karne se pehle <b>Download / Copy Backup</b> dabakar data save kar lein. Naya app install karne ke baad neeche paste karke <b>Restore All Alarms</b> dabayein—saare alarms aur photos wapas set ho jayenge!
+    </p>
+    <button class="btn-backup" onclick="exportBackup()">📤 Download & Copy Backup Data</button>
+
+    <label>Yahan Backup Code Paste Karein (Restore ke liye)</label>
+    <textarea id="backupInput" placeholder="Backup JSON data yahan paste karein..."></textarea>
+    <button class="btn-restore" onclick="importBackup()">📥 Restore All Medicines & Alarms</button>
+  </div>
+
   <script>
     let medicines = JSON.parse(localStorage.getItem('maa_med_list') || '[]');
     let historyLogs = JSON.parse(localStorage.getItem('maa_med_history') || '[]');
     let currentPhotoBase64 = '';
 
+    // App khulte hi saare saved alarms ko ensure/sync rakhein
+    function syncAllAlarmsWithNative() {
+      if (!window.AndroidBridge) return;
+      medicines.forEach(m => {
+        if (!m.time) return;
+        const [hStr, mStr] = m.time.split(':');
+        const hour = parseInt(hStr, 10);
+        const minute = parseInt(mStr, 10);
+        let photoPath = m.photoPath || '';
+        if (m.photo && typeof window.AndroidBridge.saveMedPhoto === 'function') {
+          photoPath = window.AndroidBridge.saveMedPhoto(m.id, m.photo);
+          m.photoPath = photoPath;
+        }
+        if (typeof window.AndroidBridge.scheduleAlarmWithPhoto === 'function') {
+          window.AndroidBridge.scheduleAlarmWithPhoto(m.id, hour, minute, m.name, m.msg, photoPath);
+        } else if (typeof window.AndroidBridge.scheduleAlarm === 'function') {
+          window.AndroidBridge.scheduleAlarm(m.id, hour, minute, m.name, m.msg);
+        }
+      });
+      localStorage.setItem('maa_med_list', JSON.stringify(medicines));
+    }
+
     function switchTab(tab) {
       document.getElementById('tabList').classList.toggle('active', tab === 'list');
       document.getElementById('tabAdd').classList.toggle('active', tab === 'add');
       document.getElementById('tabHistory').classList.toggle('active', tab === 'history');
+      document.getElementById('tabBackup').classList.toggle('active', tab === 'backup');
 
       document.getElementById('panelList').classList.toggle('hidden', tab !== 'list');
       document.getElementById('panelAdd').classList.toggle('hidden', tab !== 'add');
       document.getElementById('panelHistory').classList.toggle('hidden', tab !== 'history');
+      document.getElementById('panelBackup').classList.toggle('hidden', tab !== 'backup');
 
       if (tab === 'list') renderDawaiList();
       if (tab === 'history') renderHistory();
@@ -375,7 +442,6 @@
       });
       localStorage.setItem('maa_med_history', JSON.stringify(historyLogs));
 
-      // Agle din ke liye alarm dubara schedule karein (photo wallpaper ke saath)
       const [hStr, mStr] = med.time.split(':');
       const hour = parseInt(hStr, 10);
       const minute = parseInt(mStr, 10);
@@ -403,6 +469,46 @@
     function stopAlarm() {
       if (window.AndroidBridge && typeof window.AndroidBridge.stopActiveAlarm === 'function') {
         window.AndroidBridge.stopActiveAlarm();
+      }
+    }
+
+    function exportBackup() {
+      const payload = JSON.stringify({ medicines, historyLogs });
+      document.getElementById('backupInput').value = payload;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(payload).catch(() => {});
+      }
+      try {
+        const blob = new Blob([payload], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'maa_medicine_backup.json';
+        a.click();
+      } catch (e) {}
+      alert('✅ Backup data clipboard par copy aur download ho gaya hai! Isse WhatsApp ya Notes mein save rakhein.');
+    }
+
+    function importBackup() {
+      const raw = document.getElementById('backupInput').value.trim();
+      if (!raw) {
+        alert('Pehle backup data paste karein!');
+        return;
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.medicines)) {
+          medicines = parsed.medicines;
+          localStorage.setItem('maa_med_list', JSON.stringify(medicines));
+        }
+        if (Array.isArray(parsed.historyLogs)) {
+          historyLogs = parsed.historyLogs;
+          localStorage.setItem('maa_med_history', JSON.stringify(historyLogs));
+        }
+        syncAllAlarmsWithNative();
+        alert(`✅ ${medicines.length} dawaiyan aur unke alarms successfully restore ho gaye!`);
+        switchTab('list');
+      } catch (e) {
+        alert('❌ Galat backup code! Dhyan se poora text paste karein.');
       }
     }
 
@@ -455,6 +561,8 @@
         </div>
       `).join('');
     }
+
+    setTimeout(syncAllAlarmsWithNative, 800);
   </script>
 </body>
 </html>
