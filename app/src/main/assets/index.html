@@ -94,8 +94,47 @@
     }
     textarea {
       resize: vertical;
-      min-height: 78px;
+      min-height: 74px;
       line-height: 1.4;
+    }
+    .voice-rec-box {
+      background: #0d1321;
+      border: 1px solid #2b3852;
+      border-radius: 12px;
+      padding: 12px;
+      margin-top: 10px;
+    }
+    .rec-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .btn-rec {
+      flex: 1;
+      background: #e11d48;
+      color: #fff;
+      border: none;
+      padding: 12px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-rec.recording {
+      background: #f59e0b;
+      color: #09111e;
+      animation: pulse 1s infinite;
+    }
+    @keyframes pulse {
+      0% { opacity: 1; }
+      50% { opacity: 0.65; }
+      100% { opacity: 1; }
+    }
+    .rec-status {
+      font-size: 13px;
+      color: #34d399;
+      margin-top: 8px;
+      font-weight: 600;
     }
     .file-box {
       background: #0d1321;
@@ -118,7 +157,7 @@
     }
     .test-btn {
       width: 100%;
-      margin-top: 18px;
+      margin-top: 16px;
       padding: 15px;
       background: #333b4d;
       color: #ffffff;
@@ -128,8 +167,6 @@
       font-weight: 700;
       cursor: pointer;
     }
-    .test-btn:active { opacity: 0.85; }
-
     .save-btn {
       width: 100%;
       margin-top: 12px;
@@ -142,8 +179,6 @@
       font-weight: 700;
       cursor: pointer;
     }
-    .save-btn:active { transform: scale(0.99); }
-
     .med-card {
       background: #0d1321;
       border: 1px solid #263248;
@@ -273,7 +308,17 @@
     <label>Alarm Time</label>
     <input type="time" id="medTime" value="18:41" />
 
-    <label>Benglish Voice Message (Jo phone bolega)</label>
+    <label>Apni Real Awaaz Record Karein (Offline, No Robot Voice)</label>
+    <div class="voice-rec-box">
+      <div class="rec-row">
+        <button type="button" id="recBtn" class="btn-rec" onclick="toggleVoiceRecord()">
+          🎙️ Apni Awaaz Record Karein
+        </button>
+      </div>
+      <div id="recStatus" class="rec-status"></div>
+    </div>
+
+    <label>Ya Text Message Likhein (Agar record nahi karna ho)</label>
     <textarea id="voiceMsg">Ma, sokaler dawai khawar somoy hoye geche. Ei tablet ta kheye nin.</textarea>
 
     <label>Total Tablets in Strip (Stock Alert ke liye)</label>
@@ -285,7 +330,7 @@
       <img id="photoPreview" class="preview-img" alt="Medicine Preview" />
     </div>
 
-    <button class="test-btn" onclick="testBenglishVoice()">🔊 Test Benglish Voice</button>
+    <button class="test-btn" onclick="testBenglishVoice()">🔊 Test Voice (Awaaz Sunein)</button>
     <button class="save-btn" onclick="saveAndSetAlarm()">✅ Save & Set Alarm</button>
   </div>
 
@@ -310,8 +355,41 @@
     let medicines = JSON.parse(localStorage.getItem('maa_med_list') || '[]');
     let historyLogs = JSON.parse(localStorage.getItem('maa_med_history') || '[]');
     let currentPhotoBase64 = '';
+    let isRecording = false;
+    let hasRecordedVoice = false;
 
-    // App khulte hi saare saved alarms ko ensure/sync rakhein
+    function toggleVoiceRecord() {
+      const btn = document.getElementById('recBtn');
+      const status = document.getElementById('recStatus');
+      if (!window.AndroidBridge || !window.AndroidBridge.startRecordingVoice) {
+        alert('Mic recording sirf installed Android app mein kaam karega.');
+        return;
+      }
+
+      if (!isRecording) {
+        const started = window.AndroidBridge.startRecordingVoice();
+        if (started) {
+          isRecording = true;
+          btn.textContent = '⏹️ Recording Rokne Ke Liye Dabayein';
+          btn.classList.add('recording');
+          status.textContent = '🔴 Boliyee... ("Ma, dawai khawar somoy hoye geche")';
+        } else {
+          alert('Mic permission Allow karein!');
+        }
+      } else {
+        const saved = window.AndroidBridge.stopRecordingVoice();
+        isRecording = false;
+        btn.textContent = '🎙️ Dubara Record Karein';
+        btn.classList.remove('recording');
+        if (saved) {
+          hasRecordedVoice = true;
+          status.textContent = '✅ Aapki real voice record ho gayi! "Test Voice" dabakar sunein.';
+        } else {
+          status.textContent = '⚠️ Recording chhoti thi, phir se try karein.';
+        }
+      }
+    }
+
     function syncAllAlarmsWithNative() {
       if (!window.AndroidBridge) return;
       medicines.forEach(m => {
@@ -373,6 +451,10 @@
     }
 
     function testBenglishVoice() {
+      if (hasRecordedVoice && window.AndroidBridge && window.AndroidBridge.playTempVoice) {
+        window.AndroidBridge.playTempVoice();
+        return;
+      }
       const msg = document.getElementById('voiceMsg').value.trim() ||
         'Ma, dawai khawar somoy hoye geche. Ei tablet ta kheye nin.';
       if (window.AndroidBridge && typeof window.AndroidBridge.testVoice === 'function') {
@@ -381,7 +463,7 @@
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(msg);
         u.lang = 'bn-IN';
-        u.rate = 0.9;
+        u.rate = 0.92;
         window.speechSynthesis.speak(u);
       }
     }
@@ -407,7 +489,12 @@
         photoPath = window.AndroidBridge.saveMedPhoto(id, currentPhotoBase64);
       }
 
-      const item = { id, name, time, msg, stock, photo: currentPhotoBase64, photoPath };
+      let voiceSaved = false;
+      if (hasRecordedVoice && window.AndroidBridge && typeof window.AndroidBridge.assignRecordedVoiceToMed === 'function') {
+        voiceSaved = window.AndroidBridge.assignRecordedVoiceToMed(id);
+      }
+
+      const item = { id, name, time, msg, stock, photo: currentPhotoBase64, photoPath, voiceSaved };
       medicines.push(item);
       localStorage.setItem('maa_med_list', JSON.stringify(medicines));
 
@@ -420,9 +507,12 @@
       document.getElementById('medName').value = '';
       document.getElementById('medPhoto').value = '';
       document.getElementById('photoPreview').style.display = 'none';
+      document.getElementById('recStatus').textContent = '';
+      document.getElementById('recBtn').textContent = '🎙️ Apni Awaaz Record Karein';
       currentPhotoBase64 = '';
+      hasRecordedVoice = false;
 
-      alert(`✅ ${name} ka alarm ${formatTime12(time)} ke liye set ho gaya!`);
+      alert(`✅ ${name} ka offline alarm ${formatTime12(time)} ke liye set ho gaya!`);
       switchTab('list');
     }
 
@@ -485,7 +575,7 @@
         a.download = 'maa_medicine_backup.json';
         a.click();
       } catch (e) {}
-      alert('✅ Backup data clipboard par copy aur download ho gaya hai! Isse WhatsApp ya Notes mein save rakhein.');
+      alert('✅ Backup data clipboard par copy aur download ho gaya hai!');
     }
 
     function importBackup() {
@@ -508,7 +598,7 @@
         alert(`✅ ${medicines.length} dawaiyan aur unke alarms successfully restore ho gaye!`);
         switchTab('list');
       } catch (e) {
-        alert('❌ Galat backup code! Dhyan se poora text paste karein.');
+        alert('❌ Galat backup code!');
       }
     }
 
@@ -532,7 +622,7 @@
             <div class="med-title">💊 ${m.name}</div>
             <div class="med-time">⏰ ${formatTime12(m.time)}</div>
           </div>
-          <div class="med-msg">"${m.msg}"</div>
+          <div class="med-msg">${m.voiceSaved ? '🎙️ Apni Real Awaaz Set Hai' : '"' + m.msg + '"'}</div>
           <div class="med-stock ${m.stock <= 2 ? 'low' : ''}">
             📦 Bache hue tablets: ${m.stock} ${m.stock <= 2 ? '(Khatam hone wali hai!)' : ''}
           </div>

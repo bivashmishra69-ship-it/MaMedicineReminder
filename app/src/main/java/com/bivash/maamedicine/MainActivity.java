@@ -11,6 +11,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.media.AudioManager;
+import android.media.MediaPlayer;
+import android.media.MediaRecorder;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -18,6 +20,7 @@ import android.os.Environment;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.Voice;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -36,6 +39,7 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 public class MainActivity extends Activity implements TextToSpeech.OnInitListener {
     private WebView webView;
@@ -44,6 +48,10 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private ValueCallback<Uri[]> filePathCallback;
     private Uri cameraImageUri;
     private static final int FILE_CHOOSER_REQ = 202;
+
+    private MediaRecorder recorder;
+    private MediaPlayer previewPlayer;
+    private File tempVoiceFile;
 
     private static final String OTA_HTML_URL =
         "https://raw.githubusercontent.com/bivashmishra69-ship-it/MaMedicineReminder/main/app/src/main/assets/index.html";
@@ -62,6 +70,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(true);
         settings.setAllowContentAccess(true);
+        settings.setCacheMode(WebSettings.LOAD_CACHE_ELSE_NETWORK);
         settings.setMediaPlaybackRequiresUserGesture(false);
 
         webView.setWebViewClient(new WebViewClient() {
@@ -110,7 +119,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         webView.addJavascriptInterface(new MedicineBridge(this), "AndroidBridge");
         setContentView(webView);
 
-        loadAppWithOtaSync();
+        loadAppOfflineFirst();
     }
 
     @Override
@@ -128,9 +137,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         }
     }
 
-    private void loadAppWithOtaSync() {
+    private void loadAppOfflineFirst() {
         File cachedHtml = new File(getFilesDir(), "ota_index.html");
-        if (cachedHtml.exists()) {
+        if (cachedHtml.exists() && cachedHtml.length() > 200) {
             webView.loadUrl("file://" + cachedHtml.getAbsolutePath());
         } else {
             webView.loadUrl("file:///android_asset/index.html");
@@ -140,8 +149,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             try {
                 URL url = new URL(OTA_HTML_URL + "?t=" + System.currentTimeMillis());
                 HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-                conn.setConnectTimeout(4000);
-                conn.setReadTimeout(4000);
+                conn.setConnectTimeout(3000);
+                conn.setReadTimeout(3000);
                 if (conn.getResponseCode() == 200) {
                     BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8));
                     StringBuilder sb = new StringBuilder();
@@ -203,8 +212,16 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             perms.add(Manifest.permission.CAMERA);
         }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            perms.add(Manifest.permission.RECORD_AUDIO);
+        }
         if (!perms.isEmpty()) {
             requestPermissions(perms.toArray(new String[0]), 101);
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));
+            startActivity(intent);
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -233,7 +250,21 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
                 tts.setLanguage(new Locale("en", "IN"));
             }
-            tts.setSpeechRate(0.88f);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                Set<Voice> voices = tts.getVoices();
+                if (voices != null) {
+                    for (Voice v : voices) {
+                        String name = v.getName().toLowerCase();
+                        if ((name.contains("bn-in") || name.contains("en-in")) &&
+                            (name.contains("wavenet") || name.contains("neural") || name.contains("bnf") || name.contains("local"))) {
+                            tts.setVoice(v);
+                            if (!v.isNetworkConnectionRequired()) break;
+                        }
+                    }
+                }
+            }
+            tts.setSpeechRate(0.92f);
+            tts.setPitch(1.02f);
             ttsReady = true;
         }
     }
@@ -250,6 +281,12 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
 
     @Override
     protected void onDestroy() {
+        if (recorder != null) {
+            try { recorder.release(); } catch (Exception ignored) {}
+        }
+        if (previewPlayer != null) {
+            try { previewPlayer.release(); } catch (Exception ignored) {}
+        }
         if (tts != null) {
             tts.stop();
             tts.shutdown();
@@ -265,19 +302,93 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         }
 
         @JavascriptInterface
+        public boolean startRecordingVoice() {
+            try {
+                if (recorder != null) {
+                    try { recorder.release(); } catch (Exception ignored) {}
+                }
+                tempVoiceFile = new File(context.getFilesDir(), "temp_voice.m4a");
+                recorder = new MediaRecorder();
+                recorder.setAudioSource(MediaRecorder.AudioSource.MIC);
+                recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+                recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+                recorder.setAudioEncodingBitRate(96000);
+                recorder.setAudioSamplingRate(44100);
+                recorder.setOutputFile(tempVoiceFile.getAbsolutePath());
+                recorder.prepare();
+                recorder.start();
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean stopRecordingVoice() {
+            try {
+                if (recorder != null) {
+                    recorder.stop();
+                    recorder.release();
+                    recorder = null;
+                    return tempVoiceFile != null && tempVoiceFile.exists() && tempVoiceFile.length() > 100;
+                }
+            } catch (Exception ignored) {
+                recorder = null;
+            }
+            return false;
+        }
+
+        @JavascriptInterface
+        public void playTempVoice() {
+            runOnUiThread(() -> {
+                if (tempVoiceFile == null || !tempVoiceFile.exists()) return;
+                try {
+                    if (previewPlayer != null) {
+                        previewPlayer.release();
+                    }
+                    AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+                    if (am != null) {
+                        am.setStreamVolume(AudioManager.STREAM_MUSIC, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC), 0);
+                    }
+                    previewPlayer = new MediaPlayer();
+                    previewPlayer.setDataSource(tempVoiceFile.getAbsolutePath());
+                    previewPlayer.prepare();
+                    previewPlayer.start();
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public boolean assignRecordedVoiceToMed(int id) {
+            if (tempVoiceFile == null || !tempVoiceFile.exists()) return false;
+            File target = new File(context.getFilesDir(), "voice_" + id + ".m4a");
+            if (target.exists()) target.delete();
+            return tempVoiceFile.renameTo(target);
+        }
+
+        @JavascriptInterface
         public void testVoice(String text) {
-            runOnUiThread(() -> speakNow(text));
+            runOnUiThread(() -> {
+                if (tempVoiceFile != null && tempVoiceFile.exists() && tempVoiceFile.length() > 100) {
+                    playTempVoice();
+                } else {
+                    speakNow(text);
+                }
+            });
         }
 
         @JavascriptInterface
         public String saveMedPhoto(int id, String base64Data) {
-            if (base64Data == null || !base64Data.contains(",")) return "";
+            if (base64Data == null || base64Data.isEmpty()) return "";
             try {
-                String pureBase64 = base64Data.substring(base64Data.indexOf(",") + 1);
+                String pureBase64 = base64Data.contains(",")
+                    ? base64Data.substring(base64Data.indexOf(",") + 1)
+                    : base64Data;
                 byte[] bytes = Base64.decode(pureBase64, Base64.DEFAULT);
                 File photoFile = new File(context.getFilesDir(), "med_" + id + ".jpg");
                 try (FileOutputStream fos = new FileOutputStream(photoFile)) {
                     fos.write(bytes);
+                    fos.flush();
                 }
                 return photoFile.getAbsolutePath();
             } catch (Exception e) {
@@ -290,6 +401,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
             Intent intent = new Intent(context, AlarmReceiver.class);
             intent.putExtra("id", id);
+            intent.putExtra("hour", hour);
+            intent.putExtra("minute", minute);
             intent.putExtra("medName", medName);
             intent.putExtra("doseInfo", doseInfo);
             intent.putExtra("photoPath", photoPath);
@@ -334,6 +447,10 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             if (alarmManager != null) {
                 alarmManager.cancel(pendingIntent);
             }
+            File vf = new File(context.getFilesDir(), "voice_" + id + ".m4a");
+            if (vf.exists()) vf.delete();
+            File pf = new File(context.getFilesDir(), "med_" + id + ".jpg");
+            if (pf.exists()) pf.delete();
         }
 
         @JavascriptInterface

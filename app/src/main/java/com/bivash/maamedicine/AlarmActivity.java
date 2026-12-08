@@ -26,6 +26,8 @@ import java.io.File;
 
 public class AlarmActivity extends Activity {
     private int medId;
+    private int medHour;
+    private int medMinute;
     private String medName;
     private String doseInfo;
     private String photoPath;
@@ -63,6 +65,8 @@ public class AlarmActivity extends Activity {
         }
 
         medId = getIntent().getIntExtra("id", 0);
+        medHour = getIntent().getIntExtra("hour", -1);
+        medMinute = getIntent().getIntExtra("minute", -1);
         medName = getIntent().getStringExtra("medName");
         doseInfo = getIntent().getStringExtra("doseInfo");
         photoPath = getIntent().getStringExtra("photoPath");
@@ -73,38 +77,45 @@ public class AlarmActivity extends Activity {
         buildFullScreenUi();
     }
 
+    private File resolveMedicinePhoto() {
+        if (photoPath != null && !photoPath.isEmpty()) {
+            File f1 = new File(photoPath);
+            if (f1.exists() && f1.length() > 0) return f1;
+        }
+        if (medId != 0) {
+            File f2 = new File(getFilesDir(), "med_" + medId + ".jpg");
+            if (f2.exists() && f2.length() > 0) return f2;
+        }
+        return null;
+    }
+
     private void buildFullScreenUi() {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#0B1120"));
 
-        // 1. Background Wallpaper: Dawai ki Photo
         ImageView bgImage = new ImageView(this);
         bgImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        if (photoPath != null && !photoPath.isEmpty()) {
-            File imgFile = new File(photoPath);
-            if (imgFile.exists()) {
-                Bitmap bmp = BitmapFactory.decodeFile(imgFile.getAbsolutePath());
-                if (bmp != null) {
-                    bgImage.setImageBitmap(bmp);
-                }
+        File imgFile = resolveMedicinePhoto();
+        if (imgFile != null) {
+            Bitmap bmp = BitmapFactory.decodeFile(imgFile.getAbsolutePath());
+            if (bmp != null) {
+                bgImage.setImageBitmap(bmp);
             }
         }
         root.addView(bgImage, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ));
 
-        // 2. Dark Gradient Overlay taaki text aur buttons crystal clear dikhein
         View overlay = new View(this);
         GradientDrawable grad = new GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[]{Color.parseColor("#B3090D16"), Color.parseColor("#66090D16"), Color.parseColor("#E6090D16")}
+            new int[]{Color.parseColor("#99090D16"), Color.parseColor("#33090D16"), Color.parseColor("#D9090D16")}
         );
         overlay.setBackground(grad);
         root.addView(overlay, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ));
 
-        // 3. Content Layout
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(56, 110, 56, 80);
@@ -128,18 +139,15 @@ public class AlarmActivity extends Activity {
 
         TextView msgView = new TextView(this);
         msgView.setText(doseInfo);
-        msgView.setTextColor(Color.parseColor("#E2E8F0"));
+        msgView.setTextColor(Color.parseColor("#F1F5F9"));
         msgView.setTextSize(18);
         msgView.setGravity(Gravity.CENTER);
         msgView.setPadding(16, 0, 16, 30);
         content.addView(msgView);
 
-        // Spacer niche buttons dhakelne ke liye
         View spacer = new View(this);
-        LinearLayout.LayoutParams spacerParams = new LinearLayout.LayoutParams(1, 0, 1.0f);
-        content.addView(spacer, spacerParams);
+        content.addView(spacer, new LinearLayout.LayoutParams(1, 0, 1.0f));
 
-        // Button 1: Snooze 3 Minutes
         Button snoozeBtn = new Button(this);
         snoozeBtn.setText("⏰ 3 Minute Baad Yaad Dilao (Snooze)");
         snoozeBtn.setTextColor(Color.WHITE);
@@ -157,7 +165,6 @@ public class AlarmActivity extends Activity {
         btnParams.setMargins(0, 0, 0, 28);
         content.addView(snoozeBtn, btnParams);
 
-        // Button 2: Dismiss / Taken (Stop)
         Button stopBtn = new Button(this);
         stopBtn.setText("✅ Dawai Kha Li (STOP ALARM)");
         stopBtn.setTextColor(Color.WHITE);
@@ -178,11 +185,12 @@ public class AlarmActivity extends Activity {
         ));
         setContentView(root);
 
-        // Snooze Click (3 mins)
         snoozeBtn.setOnClickListener(v -> {
             Intent snoozeIntent = new Intent(this, AlarmService.class);
             snoozeIntent.setAction("SNOOZE_ALARM");
             snoozeIntent.putExtra("id", medId);
+            snoozeIntent.putExtra("hour", medHour);
+            snoozeIntent.putExtra("minute", medMinute);
             snoozeIntent.putExtra("medName", medName);
             snoozeIntent.putExtra("doseInfo", doseInfo);
             snoozeIntent.putExtra("photoPath", photoPath);
@@ -191,9 +199,7 @@ public class AlarmActivity extends Activity {
             finish();
         });
 
-        // Stop / Taken Click
         stopBtn.setOnClickListener(v -> {
-            // Taken ID save karo taaki MainActivity stock minus + history add kar sake
             getSharedPreferences("maa_prefs", MODE_PRIVATE)
                 .edit()
                 .putInt("last_taken_med_id", medId)
