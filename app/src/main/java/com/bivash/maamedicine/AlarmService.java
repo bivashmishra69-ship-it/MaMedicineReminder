@@ -65,6 +65,13 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && "STOP_ALARM".equals(intent.getAction())) {
+            int stoppedId = intent.getIntExtra("id", 0);
+            if (stoppedId != 0) {
+                getSharedPreferences("maa_prefs", MODE_PRIVATE)
+                    .edit()
+                    .putInt("last_taken_med_id", stoppedId)
+                    .apply();
+            }
             removeOverlay();
             sendBroadcast(new Intent("CLOSE_ALARM_SCREEN"));
             stopSelf();
@@ -116,10 +123,25 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
+        // Notification ke STOP button mein bhi medicine ID pass karo taaki stock auto-minus ho
         Intent stopIntent = new Intent(this, AlarmService.class);
         stopIntent.setAction("STOP_ALARM");
+        stopIntent.putExtra("id", id);
         PendingIntent stopPendingIntent = PendingIntent.getService(
-            this, 0, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+            this, id + 7000, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
+        // Notification mein Snooze button bhi add kar diya (Android Go phones ke liye)
+        Intent snoozeIntent = new Intent(this, AlarmService.class);
+        snoozeIntent.setAction("SNOOZE_ALARM");
+        snoozeIntent.putExtra("id", id);
+        snoozeIntent.putExtra("hour", hour);
+        snoozeIntent.putExtra("minute", minute);
+        snoozeIntent.putExtra("medName", medName);
+        snoozeIntent.putExtra("doseInfo", doseInfo);
+        snoozeIntent.putExtra("photoPath", photoPath);
+        PendingIntent snoozePendingIntent = PendingIntent.getService(
+            this, id + 8000, snoozeIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
@@ -134,7 +156,8 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
             .setPriority(Notification.PRIORITY_MAX)
             .setFullScreenIntent(fullScreenPendingIntent, true)
             .setContentIntent(fullScreenPendingIntent)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "STOP / TAKEN", stopPendingIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Dawai Kha Li (STOP)", stopPendingIntent)
+            .addAction(android.R.drawable.ic_popup_reminder, "3 Min Snooze", snoozePendingIntent)
             .setOngoing(true)
             .build();
 
